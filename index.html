@@ -1,0 +1,1441 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src blob: data:; style-src 'unsafe-inline'; script-src 'unsafe-inline' blob:; worker-src blob:">
+<title>Renkli Dünyam · Resim Hazırlama</title>
+<style>
+  :root { --ink:#4A2C5A; --soft:#7A6590; --pink:#FF8FB8; --lilac:#E6DCFF; --mint:#7BE0A8; --yellow:#FFD45C; --sky:#D6ECFF; }
+  * { box-sizing: border-box; }
+  [hidden] { display:none !important; }
+  body { margin:0; font-family: "Segoe UI", system-ui, sans-serif; color:var(--ink); background:linear-gradient(#FFEAF4,#E4F2FF) fixed; }
+  header { padding:14px 18px 8px; display:flex; gap:14px; align-items:center; flex-wrap:wrap; }
+  h1 { margin:0; font-size:22px; flex:1; min-width:260px; }
+  button { font:inherit; font-weight:700; color:var(--ink); background:var(--lilac); border:2px solid transparent; border-radius:22px; padding:9px 16px; cursor:pointer; }
+  button:hover { filter:brightness(1.04); }
+  button:disabled { opacity:.45; cursor:default; }
+  button.on { border-color:var(--ink); background:var(--yellow); }
+  button.primary { background:var(--mint); }
+  #progress { margin:0 18px 10px; }
+  #bar { height:10px; background:#fff; border-radius:8px; overflow:hidden; }
+  #bar i { display:block; height:100%; width:0; background:var(--pink); }
+  #progText { font-size:13px; font-weight:700; margin-top:3px; }
+  main { display:grid; grid-template-columns: 280px minmax(0,1fr) 300px; gap:14px; padding:0 18px 18px; align-items:start; }
+  @media (max-width: 1040px) { main { grid-template-columns: 1fr; } }
+  .card { background:#fff; border-radius:20px; padding:14px; box-shadow:0 4px 14px rgba(74,44,90,.12); }
+  #drop { border:3px dashed var(--pink); border-radius:16px; padding:16px 10px; text-align:center; cursor:pointer; font-weight:700; }
+  #drop.over { background:#FFD6E7; }
+  #folderBtn { width:100%; margin-top:8px; }
+  #list { margin-top:8px; display:flex; flex-direction:column; gap:6px; max-height:58vh; overflow:auto; }
+  .group { display:flex; gap:6px; align-items:center; font-weight:800; font-size:14px; background:var(--sky); border-radius:12px; padding:5px 8px; }
+  .group span { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .item { display:flex; gap:8px; align-items:center; border:2px solid var(--lilac); border-radius:14px; padding:5px; cursor:pointer; flex:none; content-visibility:auto; contain-intrinsic-size:auto 66px; }
+  .item.sel { border-color:var(--pink); background:#FFF3F8; }
+  .item img { width:50px; height:50px; object-fit:contain; background:#fff; border-radius:8px; flex:none; }
+  .item .t { flex:1; min-width:0; font-size:13px; font-weight:700; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .item .s { display:block; font-weight:400; color:var(--soft); font-size:12px; }
+  .item button, .group button { padding:1px 8px; border-radius:10px; }
+  #moveBar { margin-top:8px; background:#FFF6D8; border-radius:14px; padding:8px; display:flex; flex-wrap:wrap; gap:6px; align-items:center; font-size:13px; font-weight:700; }
+  #moveBar input { flex:1; min-width:120px; }
+  #moveBar button { padding:6px 12px; }
+  .tools { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:10px; align-items:center; }
+  .tools button { padding:7px 12px; font-size:14px; }
+  .sep { width:2px; align-self:stretch; background:var(--lilac); margin:0 2px; }
+  #stage { position:relative; width:100%; max-width:760px; margin:0 auto; aspect-ratio:1/1; background:#fff; border:2px solid var(--lilac); border-radius:12px; overflow:hidden; touch-action:none; }
+  #stage canvas { position:absolute; inset:0; width:100%; height:100%; }
+  #busy { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; background:rgba(255,255,255,.75); font-weight:800; font-size:18px; z-index:5; }
+  #info { margin-top:10px; font-size:14px; min-height:22px; text-align:center; }
+  .warn { color:#C62839 !important; font-weight:700 !important; }
+  .ok { color:#1E8E52 !important; }
+  label.row { display:flex; gap:8px; align-items:center; margin:9px 0; font-weight:700; font-size:14px; cursor:pointer; }
+  .field { margin:10px 0; font-size:14px; font-weight:700; }
+  .field small, .hint { display:block; font-weight:400; color:var(--soft); font-size:12px; margin-top:3px; }
+  .seg { display:flex; gap:4px; margin-top:5px; }
+  .seg button { flex:1; padding:7px 4px; font-size:13px; }
+  input[type=range] { width:100%; }
+  input[type=text] { width:100%; font:inherit; padding:7px 10px; border:2px solid var(--lilac); border-radius:12px; color:var(--ink); }
+  details summary { cursor:pointer; font-weight:800; margin:10px 0; }
+  #how { margin:0 18px 22px; font-size:14px; }
+  #how li { margin:5px 0; }
+</style>
+</head>
+<body>
+<header>
+  <h1>🎨 Renkli Dünyam · Resim Hazırlama</h1>
+  <button id="dlOne" disabled>⬇️ Bu resmi indir</button>
+  <button id="dlAll" class="primary" disabled>📦 Hepsini indir</button>
+</header>
+<div id="progress" hidden><div id="bar"><i></i></div><div id="progText"></div></div>
+<main>
+  <section class="card">
+    <div id="drop">📷 Resim seç<br><span class="hint">Çoklu seçebilir, resimleri ya da klasörleri buraya bırakabilirsin</span></div>
+    <button id="folderBtn">🗂 Klasör seç (alt klasör = grup)</button>
+    <input id="file" type="file" accept="image/*" multiple hidden>
+    <input id="folder" type="file" webkitdirectory multiple hidden>
+    <div class="field">Yeni eklenecek resimlerin grubu<input id="newGroup" type="text" maxlength="30" list="groups" placeholder="Boş bırakırsan klasör adı"></div>
+    <label class="row"><input id="onlyWarn" type="checkbox"> Yalnızca ⚠ kontrol gerekenleri göster</label>
+    <div id="moveBar" hidden>
+      <span id="moveCount"></span>
+      <input id="moveTo" type="text" maxlength="30" list="groups" placeholder="Grup adı">
+      <button id="moveBtn" class="primary">Gruba taşı</button>
+      <button id="removeBtn">Listeden çıkar</button>
+    </div>
+    <div id="list"></div>
+    <datalist id="groups"></datalist>
+  </section>
+
+  <section class="card">
+    <div class="tools">
+      <button data-tool="fill" class="on" title="Uygulamadaki kova ile aynı">🪣 Kova dene</button>
+      <button data-tool="brush" title="Uygulamadaki dışa taşmayan fırça ile aynı">🖌️ Fırça dene</button>
+      <button id="clearTry">Denemeyi temizle</button>
+      <span class="sep"></span>
+      <button data-tool="box" title="Kalan yazı ya da logonun üstüne kutu çiz">⬚ Kutuyla sil</button>
+      <button data-tool="erase">🧽 Silgi</button>
+      <button data-tool="pen" title="Açık kalan çizgiyi kapat">✏️ Çizgi çiz</button>
+      <button data-tool="wand" title="Silinmeyen arka plana dokun">🪄 Arka plan sil</button>
+      <button id="undo" disabled>↩️ Geri al</button>
+      <span class="sep"></span>
+      <button id="showOrig">👁 Asıl resim</button>
+    </div>
+    <div id="stage">
+      <canvas id="page" width="1536" height="1536"></canvas>
+      <canvas id="paint" width="1536" height="1536" style="mix-blend-mode:multiply"></canvas>
+      <canvas id="over" width="1536" height="1536"></canvas>
+      <div id="busy" hidden>Hazırlanıyor…</div>
+    </div>
+    <div id="info">Başlamak için soldan resim ya da klasör seç.</div>
+  </section>
+
+  <section class="card">
+    <div class="field">Resmin adı<input id="name" type="text" maxlength="40"></div>
+    <div class="field">Grubu<input id="group" type="text" maxlength="30" list="groups" placeholder="Grupsuz"></div>
+    <div class="field">Boyama biçimi
+      <div class="seg" id="paintMode"><button data-v="kova">🪣 Doldurma</button><button data-v="firca">🖌️ Dışa taşmasın</button></div>
+      <small id="modeHint"></small>
+    </div>
+    <label class="row"><input id="trim" type="checkbox"> Üst ve alt bantları, çerçeveyi kes</label>
+    <label class="row"><input id="text" type="checkbox"> Yazı ve logoları sil</label>
+    <label class="row"><input id="bg" type="checkbox"> Arka planı sil, beyaz yap</label>
+    <details>
+      <summary>Diğer ayarlar</summary>
+      <div class="field">Resim türü
+        <div class="seg" id="kind"><button data-v="auto">Otomatik</button><button data-v="cizgi">Çizim</button><button data-v="renkli">Renkli</button></div>
+      </div>
+      <div class="field">Arka plan hassasiyeti<input id="tol" type="range" min="6" max="60"><small>Arka plan kalıyorsa artır, figür siliniyorsa azalt.</small></div>
+      <div class="field">Üstten ayrıca kes: <span id="topV">0</span>%<input id="top" type="range" min="0" max="35"></div>
+      <div class="field">Alttan ayrıca kes: <span id="botV">0</span>%<input id="bot" type="range" min="0" max="35"></div>
+      <div class="field">Ayrıntı
+        <div class="seg" id="detail"><button data-v="0">Az</button><button data-v="1">Orta</button><button data-v="2">Çok</button></div>
+      </div>
+      <div class="field">Çizgi kalınlığı<input id="thick" type="range" min="-1" max="4"></div>
+    </details>
+    <button id="applyAll" style="width:100%" disabled>Bu ayarları tüm resimlere uygula</button>
+  </section>
+</main>
+<section class="card" id="how">
+  <b>Nasıl kullanılır?</b>
+  <ol>
+    <li>Resimleri ya da bir klasörü seç. Her biri <b>kendiliğinden</b> temizlenip boyama sayfasına çevrilir; senin bir şey yapman gerekmez.</li>
+    <li>İstersen kutucuklarla resimleri işaretleyip <b>Gruba taşı</b>. Klasör seçtiğinde alt klasör adları grup olur.</li>
+    <li><b>Hepsini indir</b> düğmesine bas; bir <code>.zip</code> paketi iner. Paketi telefona gönder (kablo, Drive, e-posta…).</li>
+    <li>Uygulamada: ⚙️ (basılı tut) → <b>Kendi Resmimi Ekle</b> → <b>Hazır paketi yükle</b> → zip dosyasını seç.</li>
+    <li>Temizlik otomatik bir tahmindir. Silinen yerler kırmızı görünür; yazı ya da logo kaldıysa <b>Kutuyla sil</b>, yanlış yer silindiyse "Yazı ve logoları sil" kutusunu kaldır.</li>
+  </ol>
+  <span class="hint">Resimlerin bu sayfadan dışarı gönderilmez; her şey kendi cihazında yapılır. Logoyu silmek resmin hakkını vermez: yalnızca kullanma hakkın olan resimleri ekle ve paketleri başkalarıyla paylaşma.</span>
+</section>
+
+<script id="engine">
+"use strict";
+const W = 1024, OUT = 1536;
+const makeCanvas = (w, h) => new OffscreenCanvas(w, h);
+
+/* =============================== goruntu islemleri =============================== */
+/* Kare uzaklik donusumu (Felzenszwalb): mask=1 olan pikseller icin en yakin 0 pikseline uzaklik karesi. */
+function edt(mask, w, h) {
+  const INF = 1e12, g = new Float64Array(w * h), n = Math.max(w, h);
+  const f = new Float64Array(n), d = new Float64Array(n), v = new Int32Array(n), z = new Float64Array(n + 1);
+  for (let i = 0; i < w * h; i++) g[i] = mask[i] ? INF : 0;
+  const line = len => {
+    let k = 0; v[0] = 0; z[0] = -INF; z[1] = INF;
+    for (let q = 1; q < len; q++) {
+      let s = ((f[q] + q * q) - (f[v[k]] + v[k] * v[k])) / (2 * q - 2 * v[k]);
+      while (s <= z[k]) { k--; s = ((f[q] + q * q) - (f[v[k]] + v[k] * v[k])) / (2 * q - 2 * v[k]); }
+      k++; v[k] = q; z[k] = s; z[k + 1] = INF;
+    }
+    k = 0;
+    for (let q = 0; q < len; q++) { while (z[k + 1] < q) k++; d[q] = (q - v[k]) * (q - v[k]) + f[v[k]]; }
+  };
+  for (let x = 0; x < w; x++) {
+    for (let y = 0; y < h; y++) f[y] = g[y * w + x];
+    line(h);
+    for (let y = 0; y < h; y++) g[y * w + x] = d[y];
+  }
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) f[x] = g[y * w + x];
+    line(w);
+    for (let x = 0; x < w; x++) g[y * w + x] = d[x];
+  }
+  return g;
+}
+
+function dilate(m, r) {
+  if (r <= 0) return m;
+  const inv = new Uint8Array(m.length);
+  for (let i = 0; i < m.length; i++) inv[i] = m[i] ? 0 : 1;
+  const d = edt(inv, W, W), out = new Uint8Array(m.length), lim = r * r + r * 0.5;
+  for (let i = 0; i < m.length; i++) out[i] = d[i] <= lim ? 1 : 0;
+  return out;
+}
+function erode(m, r) {
+  const d = edt(m, W, W), out = new Uint8Array(m.length), lim = r * r + r * 0.5;
+  for (let i = 0; i < m.length; i++) out[i] = d[i] > lim ? 1 : 0;
+  return out;
+}
+
+/* Baglantili parcalar. conn = 4 ya da 8. */
+const DX = [1, -1, 0, 0, 1, 1, -1, -1], DY = [0, 0, 1, -1, 1, -1, 1, -1];
+function label(mask, w, h, conn) {
+  const lab = new Int32Array(w * h), stack = new Int32Array(w * h), comps = [null];
+  for (let s = 0; s < w * h; s++) {
+    if (!mask[s] || lab[s]) continue;
+    const id = comps.length, c = { id, area: 0, x0: w, y0: h, x1: 0, y1: 0, first: s };
+    comps.push(c);
+    let sp = 0; stack[sp++] = s; lab[s] = id;
+    while (sp) {
+      const i = stack[--sp], x = i % w, y = (i - x) / w;
+      c.area++;
+      if (x < c.x0) c.x0 = x; if (x > c.x1) c.x1 = x; if (y < c.y0) c.y0 = y; if (y > c.y1) c.y1 = y;
+      for (let k = 0; k < conn; k++) {
+        const nx = x + DX[k], ny = y + DY[k];
+        if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
+        const j = ny * w + nx;
+        if (mask[j] && !lab[j]) { lab[j] = id; stack[sp++] = j; }
+      }
+    }
+  }
+  return { lab, comps };
+}
+function removeSmall(mask, minArea, conn = 8) {
+  const { lab, comps } = label(mask, W, W, conn), out = new Uint8Array(mask.length);
+  for (let i = 0; i < mask.length; i++) if (lab[i] && comps[lab[i]].area >= minArea) out[i] = 1;
+  return out;
+}
+
+function boxBlur(a, r) {
+  const t = new Float32Array(W * W), o = new Float32Array(W * W), n = 2 * r + 1;
+  for (let y = 0; y < W; y++) {
+    const row = y * W; let s = 0;
+    for (let x = -r; x <= r; x++) s += a[row + Math.min(W - 1, Math.max(0, x))];
+    for (let x = 0; x < W; x++) { t[row + x] = s / n; s += a[row + Math.min(W - 1, x + r + 1)] - a[row + Math.max(0, x - r)]; }
+  }
+  for (let x = 0; x < W; x++) {
+    let s = 0;
+    for (let y = -r; y <= r; y++) s += t[Math.min(W - 1, Math.max(0, y)) * W + x];
+    for (let y = 0; y < W; y++) { o[y * W + x] = s / n; s += t[Math.min(W - 1, y + r + 1) * W + x] - t[Math.max(0, y - r) * W + x]; }
+  }
+  return o;
+}
+
+/* Kayan pencere en buyuk deger (kagit parlakligi icin). */
+function maxFilter(a, r) {
+  const pass = (src, horizontal) => {
+    const out = new Float32Array(W * W), q = new Int32Array(W);
+    for (let l = 0; l < W; l++) {
+      const at = k => horizontal ? l * W + k : k * W + l;
+      let h = 0, t = 0, next = 0;
+      for (let k = 0; k < W; k++) {
+        while (next < W && next <= k + r) { while (t > h && src[at(q[t - 1])] <= src[at(next)]) t--; q[t++] = next++; }
+        while (q[h] < k - r) h++;
+        out[at(k)] = src[at(q[h])];
+      }
+    }
+    return out;
+  };
+  return pass(pass(a, true), false);
+}
+
+function median3(ch) {
+  const o = new Uint8Array(ch.length), v = new Uint8Array(9);
+  for (let y = 0; y < W; y++) for (let x = 0; x < W; x++) {
+    let n = 0;
+    for (let dy = -1; dy <= 1; dy++) {
+      const yy = Math.min(W - 1, Math.max(0, y + dy)) * W;
+      for (let dx = -1; dx <= 1; dx++) {
+        const val = ch[yy + Math.min(W - 1, Math.max(0, x + dx))];
+        let k = n++;
+        while (k > 0 && v[k - 1] > val) { v[k] = v[k - 1]; k--; }
+        v[k] = val;
+      }
+    }
+    o[y * W + x] = v[4];
+  }
+  return o;
+}
+
+function toLab(r, g, b) {
+  const lin = c => { c /= 255; return c > 0.04045 ? Math.pow((c + 0.055) / 1.055, 2.4) : c / 12.92; };
+  const R = lin(r), G = lin(g), B = lin(b);
+  const f = t => t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116;
+  const X = f((0.4124 * R + 0.3576 * G + 0.1805 * B) / 0.9505), Y = f(0.2126 * R + 0.7152 * G + 0.0722 * B), Z = f((0.0193 * R + 0.1192 * G + 0.9505 * B) / 1.089);
+  return [116 * Y - 16, 500 * (X - Y), 200 * (Y - Z)];
+}
+function labImage(R, G, B) {
+  const L = new Float32Array(W * W), A = new Float32Array(W * W), Bb = new Float32Array(W * W), cache = new Map();
+  for (let i = 0; i < W * W; i++) {
+    const key = (R[i] << 16) | (G[i] << 8) | B[i];
+    let v = cache.get(key);
+    if (!v) { v = toLab(R[i], G[i], B[i]); cache.set(key, v); }
+    L[i] = v[0]; A[i] = v[1]; Bb[i] = v[2];
+  }
+  return [L, A, Bb];
+}
+
+/* =============================== arka plan =============================== */
+function floodColor(lab, seeds, rect, tol, bg) {
+  const [L, A, B] = lab, stack = [], ref = [];
+  const dist = (i, c) => Math.hypot((L[i] - c[0]) * 0.7, A[i] - c[1], B[i] - c[2]);
+  for (const s of seeds) {
+    if (bg[s]) continue;
+    const c = [L[s], A[s], B[s]];
+    let k = ref.findIndex(r => Math.hypot(r[0] - c[0], r[1] - c[1], r[2] - c[2]) < tol * 0.8);
+    if (k < 0) { if (ref.length >= 24) continue; ref.push(c); k = ref.length - 1; }
+    bg[s] = 1; stack.push(s, k);
+  }
+  while (stack.length) {
+    const k = stack.pop(), i = stack.pop(), x = i % W, y = (i - x) / W, here = [L[i], A[i], B[i]];
+    for (const [dx, dy] of [[1,0],[-1,0],[0,1],[0,-1]]) {
+      const nx = x + dx, ny = y + dy;
+      if (nx < rect.x0 || ny < rect.y0 || nx > rect.x1 || ny > rect.y1) continue;
+      const j = ny * W + nx;
+      if (bg[j]) continue;
+      if (dist(j, here) < tol * 0.5 && dist(j, ref[k]) < tol) { bg[j] = 1; stack.push(j, k); }
+    }
+  }
+}
+
+/* =============================== sayfa bantlari ve cerceve =============================== */
+/* Indirilen boyama sayfalarindaki ust/alt tanitim bantlari ince, boydan boya duz bir cizgiyle ayrilir.
+   Cizginin disinda kucuk yazi parcalari varsa o bant kesilir. Kenardaki cerceve cizgileri de atilir. */
+function autoTrim(bmp) {
+  const w = 600, h = Math.max(40, Math.round(bmp.height * w / bmp.width));
+  const full = { sx: 0, sy: 0, sw: bmp.width, sh: bmp.height, top: false, bottom: false, frame: false };
+  if (h > 2400) return full;
+  const c = makeCanvas(w, h), g = c.getContext("2d", { willReadFrequently: true });
+  g.fillStyle = "#fff"; g.fillRect(0, 0, w, h);
+  g.imageSmoothingQuality = "high";
+  g.drawImage(bmp, 0, 0, w, h);
+  const d = g.getImageData(0, 0, w, h).data, dark = new Uint8Array(w * h);
+  for (let i = 0; i < w * h; i++) dark[i] = 0.299 * d[4 * i] + 0.587 * d[4 * i + 1] + 0.114 * d[4 * i + 2] < 205 ? 1 : 0;
+
+  // olculer sayfanin dolu kismina gore alinir (genis beyaz kenar bosluklu sayfalar icin)
+  let cx0 = w, cx1 = -1, cy0 = h, cy1 = -1;
+  const perRow = new Int32Array(h), perCol = new Int32Array(w);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (dark[y * w + x]) { perRow[y]++; perCol[x]++; }
+  for (let x = 0; x < w; x++) if (perCol[x] > 2) { if (x < cx0) cx0 = x; cx1 = x; }
+  for (let y = 0; y < h; y++) if (perRow[y] > 2) { if (y < cy0) cy0 = y; cy1 = y; }
+  if (cx1 - cx0 < w * 0.3 || cy1 - cy0 < h * 0.3) return full;
+  const cw = cx1 - cx0 + 1, ch = cy1 - cy0 + 1;
+
+  const rowRun = y => {
+    let best = 0, run = 0, gap = 0;
+    for (let x = 0; x < w; x++) {
+      const i = y * w + x;
+      if (dark[i] || (y > 0 && dark[i - w]) || (y < h - 1 && dark[i + w])) { run += gap + 1; gap = 0; if (run > best) best = run; }
+      else if (++gap > 2) { run = 0; gap = 0; }
+    }
+    return best;
+  };
+  const colRun = (x, y0, y1) => {
+    let best = 0, run = 0, gap = 0;
+    for (let y = y0; y <= y1; y++) {
+      const i = y * w + x;
+      if (dark[i] || (x > 0 && dark[i - 1]) || (x < w - 1 && dark[i + 1])) { run += gap + 1; gap = 0; if (run > best) best = run; }
+      else if (++gap > 2) { run = 0; gap = 0; }
+    }
+    return best;
+  };
+  const isRule = y => y > 5 && y < h - 6 && rowRun(y) >= cw * 0.88 && (rowRun(y - 5) < cw * 0.6 || rowRun(y + 5) < cw * 0.6);
+
+  const { comps } = label(dark, w, h, 8);
+  const small = comps.filter(k => k && k.area >= 4 && k.y1 - k.y0 >= 2 && k.y1 - k.y0 < h * 0.03 && k.x1 - k.x0 < w * 0.1);
+  const textIn = (y0, y1) => small.filter(k => k.y0 >= y0 && k.y1 <= y1).length;
+
+  let top = cy0, bottom = cy1, cutTop = false, cutBottom = false, frame = false;
+  // cizginin disi ince bir seritse icinde herhangi bir parca yeter; genisse yazi gibi cok parca aranir
+  const strip = (y0, y1) => textIn(y0, y1) >= (y1 - y0 < ch * 0.08 ? 1 : 6);
+  for (let y = Math.floor(cy0 + ch * 0.26); y > cy0 + 5; y--) if (isRule(y) && strip(cy0, y - 2)) { top = y + 4; cutTop = true; break; }
+  for (let y = Math.ceil(cy0 + ch * 0.72); y < cy1 - 5; y++) if (isRule(y) && strip(y + 2, cy1)) { bottom = y - 4; cutBottom = true; break; }
+
+  let left = cx0, right = cx1;
+  const tall = (bottom - top) * 0.85, pad = Math.round(w * 0.018);
+  let lx = -1, rx = -1;
+  for (let x = cx0; x < cx0 + cw * 0.08; x++) if (colRun(x, top, bottom) >= tall) lx = x;
+  for (let x = cx1; x > cx1 - cw * 0.08; x--) if (colRun(x, top, bottom) >= tall) rx = x;
+  if (lx >= 0 && rx >= 0) {
+    frame = true;
+    left = lx + pad; right = rx - pad;
+    for (let y = Math.round(top + ch * 0.05); y >= top; y--) if (rowRun(y) >= cw * 0.86) { top = y + pad; break; }
+    for (let y = Math.round(bottom - ch * 0.05); y <= bottom; y++) if (rowRun(y) >= cw * 0.86) { bottom = y - pad; break; }
+  }
+  if (bottom - top < ch * 0.4 || right - left < cw * 0.6) return full;
+  const k = bmp.width / w;
+  return {
+    sx: Math.round(left * k), sy: Math.round(top * k),
+    sw: Math.min(bmp.width, Math.round((right + 1) * k)) - Math.round(left * k),
+    sh: Math.min(bmp.height, Math.round((bottom + 1) * k)) - Math.round(top * k),
+    top: cutTop, bottom: cutBottom, frame
+  };
+}
+
+/* =============================== boyama sayfasina cevirme =============================== */
+function sourceCanvas(bmp, s) {
+  const crop = s.trim ? autoTrim(bmp) : { sx: 0, sy: 0, sw: bmp.width, sh: bmp.height, top: false, bottom: false, frame: false };
+  const cutTop = Math.round(crop.sh * s.top / 100), cutBot = Math.round(crop.sh * s.bot / 100);
+  const sy = crop.sy + cutTop, sh = Math.max(8, crop.sh - cutTop - cutBot);
+  const c = makeCanvas(W, W), g = c.getContext("2d", { willReadFrequently: true });
+  g.fillStyle = "#fff"; g.fillRect(0, 0, W, W);
+  const k = Math.min(W * 0.94 / crop.sw, W * 0.94 / sh);
+  const dw = Math.round(crop.sw * k), dh = Math.round(sh * k), dx = Math.round((W - dw) / 2), dy = Math.round((W - dh) / 2);
+  g.imageSmoothingQuality = "high";
+  g.drawImage(bmp, crop.sx, sy, crop.sw, sh, dx, dy, dw, dh);
+  return {
+    canvas: c, rect: { x0: dx, y0: dy, x1: dx + dw - 1, y1: dy + dh - 1 },
+    fit: { k, dx, dy, sx: crop.sx, sy, w: bmp.width, h: bmp.height },
+    trim: { top: crop.top, bottom: crop.bottom, frame: crop.frame }
+  };
+}
+/* Asil resim koordinati (0..1) <-> cikti koordinati: kirpma degisse de duzeltmeler yerinde kalir. */
+function toSource(f, x, y) {
+  const s = W / OUT;
+  return [((x * s - f.dx) / f.k + f.sx) / f.w, ((y * s - f.dy) / f.k + f.sy) / f.h];
+}
+function fromSource(f, u, v) {
+  const s = OUT / W;
+  return [((u * f.w - f.sx) * f.k + f.dx) * s, ((v * f.h - f.sy) * f.k + f.dy) * s];
+}
+
+function detectKind(R, G, B, rect) {
+  let colored = 0, mid = 0, n = 0;
+  for (let y = rect.y0; y <= rect.y1; y += 3) for (let x = rect.x0; x <= rect.x1; x += 3) {
+    const i = y * W + x, mx = Math.max(R[i], G[i], B[i]), mn = Math.min(R[i], G[i], B[i]), l = (R[i] + G[i] + B[i]) / 3;
+    n++;
+    if (mx - mn > 45 && mx > 60) colored++;
+    if (l > 60 && l < 170) mid++;
+  }
+  return (colored / n > 0.06 || mid / n > 0.30) ? "renkli" : "cizgi";
+}
+
+function strokeWidth(ink) {
+  const d = edt(ink, W, W), vals = [];
+  for (let y = 1; y < W - 1; y++) for (let x = 1; x < W - 1; x++) {
+    const i = y * W + x, v = d[i];
+    if (v > 0 && v >= d[i - 1] && v >= d[i + 1] && v >= d[i - W] && v >= d[i + W]) vals.push(v);
+  }
+  if (!vals.length) return 0;
+  vals.sort((a, b) => a - b);
+  return 2 * Math.sqrt(vals[vals.length >> 1]);
+}
+
+function lineMode(R, G, B, bg, s, firca) {
+  const g = new Float32Array(W * W);
+  for (let i = 0; i < W * W; i++) g[i] = bg && bg[i] ? 255 : 0.299 * R[i] + 0.587 * G[i] + 0.114 * B[i];
+  let paper = maxFilter(g, 9);
+  paper = boxBlur(boxBlur(paper, 18), 18);
+  const norm = new Float32Array(W * W), hist = new Float64Array(256);
+  for (let i = 0; i < W * W; i++) { norm[i] = Math.min(255, g[i] / Math.max(1, paper[i]) * 255); hist[norm[i] | 0]++; }
+  let w = 0, m = 0, total = 0, best = -1, thr = 170;
+  for (let i = 0; i < 256; i++) total += i * hist[i];
+  for (let i = 0; i < 256; i++) {
+    w += hist[i]; m += i * hist[i];
+    const b = (total * w - m * W * W) ** 2 / Math.max(1, w * (W * W - w));
+    if (b > best) { best = b; thr = i; }
+  }
+  thr = Math.min(205, Math.max(150, thr)) + (s.detail - 1) * 18;
+  let ink = new Uint8Array(W * W);
+  for (let i = 0; i < W * W; i++) ink[i] = norm[i] < thr ? 1 : 0;
+  ink = removeSmall(ink, [80, 36, 16][s.detail]);
+  const removed = s.text ? removeText(ink) : null;
+  const target = (firca ? 7 : 4.5) + s.thick, sw = strokeWidth(ink);
+  if (sw > 0 && sw < target) ink = dilate(ink, Math.max(1, Math.round((target - sw) / 2)));
+  const closed = erode(dilate(ink, firca ? 3 : 2), firca ? 3 : 2);
+  for (let i = 0; i < W * W; i++) ink[i] |= closed[i];
+  return { ink, removed };
+}
+
+function palette(lab, known, k, mergeAt) {
+  const [L, A, B] = lab, sample = [];
+  let count = 0;
+  for (let i = 0; i < W * W; i++) if (known[i]) count++;
+  const step = Math.max(1, Math.floor(count / 6000));
+  let c = 0;
+  for (let i = 0; i < W * W; i++) if (known[i] && (c++ % step) === 0) sample.push([L[i], A[i], B[i]]);
+  if (!sample.length) return [[100, 0, 0]];
+  const d2 = (p, q) => (p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2 + (p[2] - q[2]) ** 2;
+  const centers = [sample[0]];
+  const nearest = sample.map(p => d2(p, sample[0]));
+  while (centers.length < k) {
+    let bi = 0;
+    for (let i = 1; i < sample.length; i++) if (nearest[i] > nearest[bi]) bi = i;
+    if (nearest[bi] < 1) break;
+    centers.push(sample[bi]);
+    for (let i = 0; i < sample.length; i++) nearest[i] = Math.min(nearest[i], d2(sample[i], sample[bi]));
+  }
+  let counts = [];
+  for (let it = 0; it < 10; it++) {
+    const sum = centers.map(() => [0, 0, 0, 0]);
+    for (const p of sample) {
+      let bj = 0, bd = Infinity;
+      for (let j = 0; j < centers.length; j++) { const d = d2(p, centers[j]); if (d < bd) { bd = d; bj = j; } }
+      sum[bj][0] += p[0]; sum[bj][1] += p[1]; sum[bj][2] += p[2]; sum[bj][3]++;
+    }
+    for (let j = 0; j < centers.length; j++) if (sum[j][3]) centers[j] = [sum[j][0] / sum[j][3], sum[j][1] / sum[j][3], sum[j][2] / sum[j][3]];
+    counts = sum.map(x => x[3]);
+  }
+  const merged = [];
+  centers.map((c, j) => [counts[j], c]).sort((a, b) => b[0] - a[0]).forEach(([n, c]) => {
+    if (n && merged.every(m => Math.sqrt(0.5 * (c[0] - m[0]) ** 2 + (c[1] - m[1]) ** 2 + (c[2] - m[2]) ** 2) > mergeAt)) merged.push(c);
+  });
+  return merged;
+}
+
+function colorMode(R, G, B, bg, s, firca) {
+  const r = median3(median3(R)), g = median3(median3(G)), b = median3(median3(B));
+  const dark = new Uint8Array(W * W);
+  for (let i = 0; i < W * W; i++) dark[i] = !(bg && bg[i]) && 0.299 * r[i] + 0.587 * g[i] + 0.114 * b[i] < 70 ? 1 : 0;
+  const solid = dilate(erode(dark, 9), 9), nearSolid = dilate(solid, 2);
+  let outlines = new Uint8Array(W * W);
+  for (let i = 0; i < W * W; i++) outlines[i] = dark[i] && !nearSolid[i] ? 1 : 0;
+  outlines = removeSmall(outlines, 24);
+  const lab = labImage(r, g, b), known = new Uint8Array(W * W);
+  for (let i = 0; i < W * W; i++) known[i] = !outlines[i] && !(bg && bg[i]) ? 1 : 0;
+  const centers = palette(lab, known, [8, 12, 18][s.detail], [24, 16, 11][s.detail]);
+  const K = centers.length + 1;                 // son sinif: arka plan
+  const nearest = new Uint8Array(W * W);
+  for (let i = 0; i < W * W; i++) {
+    if (bg && bg[i]) { nearest[i] = K - 1; continue; }
+    let bj = 0, bd = Infinity;
+    for (let j = 0; j < centers.length; j++) {
+      const c = centers[j], d = (lab[0][i] - c[0]) ** 2 + (lab[1][i] - c[1]) ** 2 + (lab[2][i] - c[2]) ** 2;
+      if (d < bd) { bd = d; bj = j; }
+    }
+    nearest[i] = bj;
+  }
+  const cls = new Uint8Array(W * W), strength = new Float32Array(W * W), one = new Float32Array(W * W);
+  for (let j = 0; j < K; j++) {
+    let any = false;
+    for (let i = 0; i < W * W; i++) { one[i] = nearest[i] === j && !outlines[i] ? 1 : 0; if (one[i]) any = true; }
+    if (!any) continue;
+    const m = boxBlur(boxBlur(one, 2), 2);
+    for (let i = 0; i < W * W; i++) if (m[i] > strength[i]) { strength[i] = m[i]; cls[i] = j; }
+  }
+  const known2 = new Uint8Array(W * W);
+  for (let i = 0; i < W * W; i++) known2[i] = strength[i] > 0.05 && !outlines[i] ? 1 : 0;
+  const minIsland = [1400, 600, 250][s.detail] * (firca ? 1.8 : 1);
+  const m = new Uint8Array(W * W);
+  for (let j = 0; j < K; j++) {
+    for (let i = 0; i < W * W; i++) m[i] = known2[i] && cls[i] === j ? 1 : 0;
+    const keep = removeSmall(m, minIsland);
+    for (let i = 0; i < W * W; i++) if (m[i] && !keep[i]) known2[i] = 0;
+  }
+  const queue = new Int32Array(W * W);
+  let head = 0, tail = 0;
+  for (let i = 0; i < W * W; i++) if (known2[i]) queue[tail++] = i;
+  while (head < tail) {
+    const i = queue[head++], x = i % W;
+    for (const j of [x > 0 ? i - 1 : -1, x < W - 1 ? i + 1 : -1, i - W, i + W]) {
+      if (j >= 0 && j < W * W && !known2[j]) { known2[j] = 1; cls[j] = cls[i]; queue[tail++] = j; }
+    }
+  }
+  const edge = new Uint8Array(W * W);
+  for (let y = 0; y < W - 1; y++) for (let x = 0; x < W - 1; x++) {
+    const i = y * W + x;
+    if (cls[i] !== cls[i + 1] || cls[i] !== cls[i + W]) edge[i] = 1;
+  }
+  const ink = dilate(edge, Math.max(1, (firca ? 3 : 2) + Math.round(s.thick / 2)));
+  const o = dilate(outlines, firca ? 2 : 1);
+  for (let i = 0; i < W * W; i++) ink[i] |= o[i];
+  const { lab: dl, comps } = label(dark, W, W, 8);
+  const spot = comps.map(c => c && c.area >= 60 && c.area <= 2600 && c.area > 0.55 * (c.x1 - c.x0 + 1) * (c.y1 - c.y0 + 1)
+    && Math.max(c.x1 - c.x0, c.y1 - c.y0) < 2.2 * Math.min(c.x1 - c.x0, c.y1 - c.y0) + 4);
+  for (let i = 0; i < W * W; i++) if (spot[dl[i]]) ink[i] = 1;
+  return ink;
+}
+
+/* Yazi / logo temizleme: yan yana dizilmis ayri parcalar (baslik, adres) ve kosedeki isaretler. */
+function removeText(ink) {
+  const { lab, comps } = label(ink, W, W, 8);
+  const list = comps.slice(1);
+  if (!list.length) return null;
+  const bw = c => c.x1 - c.x0 + 1, bh = c => c.y1 - c.y0 + 1;
+  let main = list[0];
+  for (const c of list) if (bw(c) * bh(c) > bw(main) * bh(main)) main = c;
+  const inBand = (y0, y1) => (y0 + y1) / 2 < W * 0.24 || (y0 + y1) / 2 > W * 0.76;
+  // yazi ve logo sayfanin bos zemininde durur; bir cizimin icindeki gozler, dugmeler, susler aday degildir
+  const thick = dilate(ink, 3), white = new Uint8Array(W * W);      // ince kopukluklar kapali sayilir
+  for (let i = 0; i < W * W; i++) white[i] = thick[i] ? 0 : 1;
+  const bgLab = label(white, W, W, 4).lab, outer = bgLab[0], free = new Uint8Array(comps.length), N = 5;
+  for (let i = N * W; i < W * W - N * W; i++) if (lab[i] && (bgLab[i - N] === outer || bgLab[i + N] === outer || bgLab[i - N * W] === outer || bgLab[i + N * W] === outer)) free[lab[i]] = 1;
+  const cand = list.filter(c => c !== main && free[c.id] && c.area > 6 && bh(c) <= W * 0.16
+    && (bw(c) <= W * 0.4 || (bw(c) >= bh(c) * 2 && bw(c) <= W * 0.92 && c.area >= bw(c) * bh(c) * 0.12)));
+  const parent = cand.map((_, i) => i);
+  const find = a => { while (parent[a] !== a) a = parent[a] = parent[parent[a]]; return a; };
+  for (let i = 0; i < cand.length; i++) for (let j = i + 1; j < cand.length; j++) {
+    const a = cand[i], b = cand[j], h = Math.max(bh(a), bh(b));
+    const gap = Math.max(a.x0, b.x0) - Math.min(a.x1, b.x1);
+    const over = Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0);
+    if (gap < h * 1.1 && over > 0.45 * Math.min(bh(a), bh(b)) && h < 2.4 * Math.max(6, Math.min(bh(a), bh(b)))) parent[find(i)] = find(j);
+  }
+  const groups = new Map();
+  cand.forEach((c, i) => { const k = find(i); (groups.get(k) || groups.set(k, []).get(k)).push(c); });
+
+  const rows = [];
+  for (const g of groups.values()) {
+    let x0 = W, x1 = 0, y0 = W, y1 = 0;
+    for (const c of g) { x0 = Math.min(x0, c.x0); x1 = Math.max(x1, c.x1); y0 = Math.min(y0, c.y0); y1 = Math.max(y1, c.y1); }
+    const gw = x1 - x0 + 1, gh = y1 - y0 + 1;
+    // ic ice parcalar (harfin boslugu) yan yana sayilmaz
+    const side = g.filter(c => !g.some(o => o !== c && o.x0 <= c.x0 && o.x1 >= c.x1 && o.y0 <= c.y0 && o.y1 >= c.y1)).length;
+    const bottoms = g.map(c => c.y1).sort((a, b) => a - b), tops = g.map(c => c.y0).sort((a, b) => a - b);
+    const aligned = v => v.filter(y => Math.abs(y - v[v.length >> 1]) <= gh * 0.18).length >= v.length * 0.6;
+    const textLine = side >= 3 && gw > gh * 1.8 && gh <= W * 0.17 && (aligned(bottoms) || aligned(tops));
+    // satir boyunca kac ayri dikey cizgi kesiliyor (yazida cok, duz bir egride az)
+    let runs = 0;
+    for (const t of [0.35, 0.5, 0.65]) {
+      const row = (y0 + Math.floor(gh * t)) * W;
+      for (let x = x0; x <= x1; x++) if (ink[row + x] && (x === x0 || !ink[row + x - 1])) runs++;
+    }
+    runs /= 3;
+    const joined = g.length === 1 && gw > gh * 3.5 && gh <= W * 0.08 && gh > 8 && g[0].area > gw * 2.5 && runs >= Math.max(8, 2.5 * gw / gh);
+    const cornerX = x1 < W * 0.24 || x0 > W * 0.76, cornerY = y1 < W * 0.22 || y0 > W * 0.78;
+    const apart = x1 < main.x0 - 6 || x0 > main.x1 + 6 || y1 < main.y0 - 6 || y0 > main.y1 + 6;
+    const logo = cornerX && cornerY && apart && g.length >= 3 && gw < W * 0.22 && gh < W * 0.18;
+    // iri baslik: harfleri birbirine yapisik, yatay ve satir boyunca cok sayida dikey cizgi
+    let title = false;
+    const density = g.reduce((a, c) => a + c.area, 0) / (gw * gh);
+    if (gh >= W * 0.06 && gh <= W * 0.17 && gw >= gh * 1.8 && density >= 0.12) {
+      const ar = gw / gh, centered = Math.abs((x0 + x1) / 2 - W / 2) < W * 0.14;
+      // ortada olmayan baslik icin golgeli, dolgun harf aranir
+      title = (centered && runs >= Math.max(7, 3 * ar)) || (density >= 0.22 && runs >= Math.max(9, 3 * ar));
+    }
+    const wordy = gh >= W * 0.06 && gh <= W * 0.17 && gw >= gh * 1.8 && runs >= 8;
+    rows.push({ x0, x1, y0, y1, gh, wordy, textLine: textLine || title, chosen: ((textLine || joined || title) && inBand(y0, y1)) || logo });
+  }
+  // cok satirli basliklar: secilen satirin hemen altindaki ya da ustundeki benzer satir da yazidir
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const r of rows) {
+      if (r.chosen || !(r.textLine || r.wordy)) continue;
+      if (rows.some(o => o.chosen && o.textLine && r.gh > o.gh * 0.65 && r.gh < o.gh * 1.5
+          && Math.max(r.y0, o.y0) - Math.min(r.y1, o.y1) < r.gh * 0.8 && Math.max(r.y0, o.y0) - Math.min(r.y1, o.y1) > -r.gh * 0.25
+          && Math.min(r.x1, o.x1) - Math.max(r.x0, o.x0) > 0.5 * Math.min(r.x1 - r.x0, o.x1 - o.x0))) {
+        r.chosen = true; grew = true;
+      }
+    }
+  }
+  const boxes = rows.filter(r => r.chosen).map(r => ({ x0: r.x0 - 4, y0: r.y0 - 4, x1: r.x1 + 4, y1: r.y1 + 4 }));
+  if (!boxes.length) return null;
+  for (const b of boxes) {
+    for (let grew = true; grew;) {
+      grew = false;
+      const h = b.y1 - b.y0;
+      for (const c of list) {
+        if (c === main || !free[c.id] || bh(c) > h * 1.25 || bw(c) > h * 8) continue;
+        const over = Math.min(c.y1, b.y1) - Math.max(c.y0, b.y0);
+        const gap = Math.max(c.x0, b.x0) - Math.min(c.x1, b.x1);
+        if (over < 0.5 * bh(c) || gap > h * 1.8) continue;
+        if (c.x0 < b.x0 || c.x1 > b.x1 || c.y0 < b.y0 || c.y1 > b.y1) {
+          b.x0 = Math.min(b.x0, c.x0 - 2); b.x1 = Math.max(b.x1, c.x1 + 2);
+          b.y0 = Math.min(b.y0, c.y0 - 2); b.y1 = Math.max(b.y1, c.y1 + 2);
+          grew = true;
+        }
+      }
+    }
+  }
+  const remove = new Set();
+  for (const c of list) {
+    if (c !== main && boxes.some(b => c.x0 >= b.x0 && c.x1 <= b.x1 && c.y0 >= b.y0 && c.y1 <= b.y1)) remove.add(c.id);
+  }
+  if (!remove.size) return null;
+  const removed = new Uint8Array(W * W);
+  for (let i = 0; i < W * W; i++) if (remove.has(lab[i])) { removed[i] = 1; ink[i] = 0; }
+  return removed;
+}
+
+/* Kopuk cizgileri kapatir: beyaz alanlarin cekirdekleri buyutulur, bulustuklari dar yere ince set cekilir. */
+function sealGaps(ink, radius) {
+  const white = new Uint8Array(W * W);
+  for (let i = 0; i < W * W; i++) white[i] = ink[i] ? 0 : 1;
+  const d = edt(white, W, W), core = new Uint8Array(W * W);
+  for (let i = 0; i < W * W; i++) core[i] = d[i] > radius * radius ? 1 : 0;
+  const { lab, comps } = label(core, W, W, 4);
+  if (comps.length < 3) return ink;
+  const queue = new Int32Array(W * W);
+  let head = 0, tail = 0;
+  for (let i = 0; i < W * W; i++) if (lab[i]) queue[tail++] = i;
+  while (head < tail) {
+    const i = queue[head++], x = i % W;
+    for (const j of [x > 0 ? i - 1 : -1, x < W - 1 ? i + 1 : -1, i - W, i + W]) {
+      if (j >= 0 && j < W * W && white[j] && !lab[j]) { lab[j] = lab[i]; queue[tail++] = j; }
+    }
+  }
+  const wall = new Uint8Array(W * W);
+  for (let y = 0; y < W - 1; y++) for (let x = 0; x < W - 1; x++) {
+    const i = y * W + x, a = lab[i];
+    if (a && ((lab[i + 1] && lab[i + 1] !== a) || (lab[i + W] && lab[i + W] !== a))) wall[i] = 1;
+  }
+  const thick = dilate(wall, 2);
+  for (let i = 0; i < W * W; i++) ink[i] |= thick[i];
+  return ink;
+}
+
+function frameIfCut(ink, rect) {
+  const near = 8;
+  let touch = 0;
+  for (let y = rect.y0; y <= rect.y1; y++) for (let x = rect.x0; x <= rect.x1; x++) {
+    if (x - rect.x0 > near && rect.x1 - x > near && y - rect.y0 > near && rect.y1 - y > near) { x = rect.x1 - near - 1; continue; }
+    if (ink[y * W + x]) touch++;
+  }
+  if (touch < 40) return;
+  for (let y = rect.y0; y <= rect.y1; y++) for (let x = rect.x0; x <= rect.x1; x++) {
+    if (x - rect.x0 < 5 || rect.x1 - x < 5 || y - rect.y0 < 5 || rect.y1 - y < 5) ink[y * W + x] = 1;
+  }
+}
+
+function convert(bmp, s, edits) {
+  const firca = s.paint === "firca";
+  const { canvas, rect, fit, trim } = sourceCanvas(bmp, s);
+  const data = canvas.getContext("2d").getImageData(0, 0, W, W).data;
+  const R = new Uint8Array(W * W), G = new Uint8Array(W * W), B = new Uint8Array(W * W);
+  for (let i = 0; i < W * W; i++) { R[i] = data[4 * i]; G[i] = data[4 * i + 1]; B[i] = data[4 * i + 2]; }
+  const kind = s.kind === "auto" ? detectKind(R, G, B, rect) : s.kind;
+
+  let bg = null, bgWarn = false;
+  const wands = edits.filter(e => e.type === "wand");
+  if ((s.bg && kind === "renkli") || wands.length) {
+    const lab = labImage(R, G, B);
+    bg = new Uint8Array(W * W);
+    if (s.bg && kind === "renkli") {
+      const seeds = [];
+      for (let x = rect.x0 + 2; x < rect.x1 - 1; x += 6) seeds.push((rect.y0 + 2) * W + x, (rect.y1 - 2) * W + x);
+      for (let y = rect.y0 + 2; y < rect.y1 - 1; y += 6) seeds.push(y * W + rect.x0 + 2, y * W + rect.x1 - 2);
+      floodColor(lab, seeds, rect, s.tol, bg);
+      let n = 0;
+      for (let i = 0; i < W * W; i++) n += bg[i];
+      if (n > 0.97 * (rect.x1 - rect.x0) * (rect.y1 - rect.y0)) { bg.fill(0); bgWarn = true; }
+    }
+    for (const e of wands) {
+      const [ox, oy] = fromSource(fit, e.u, e.v);
+      const x = Math.round(ox * W / OUT), y = Math.round(oy * W / OUT);
+      if (x >= rect.x0 && x <= rect.x1 && y >= rect.y0 && y <= rect.y1) {
+        const tmp = new Uint8Array(W * W);
+        floodColor(lab, [y * W + x], rect, s.tol * 1.2, tmp);
+        for (let i = 0; i < W * W; i++) bg[i] |= tmp[i];
+      }
+    }
+    // arka plan disindaki alanin disi da beyaz sayilsin (kenar boslugu)
+    for (let y = 0; y < W; y++) for (let x = 0; x < W; x++) if (x < rect.x0 || x > rect.x1 || y < rect.y0 || y > rect.y1) bg[y * W + x] = 1;
+  }
+
+  let ink, removed = null;
+  if (kind === "cizgi") ({ ink, removed } = lineMode(R, G, B, bg, s, firca));
+  else {
+    ink = colorMode(R, G, B, bg, s, firca);
+    if (s.text) removed = removeText(ink);
+  }
+  if (kind === "cizgi") { frameIfCut(ink, rect); ink = sealGaps(ink, firca ? 9 : 6); }
+
+  const white = new Uint8Array(W * W);
+  for (let i = 0; i < W * W; i++) white[i] = ink[i] ? 0 : 1;
+  const big = removeSmall(white, firca ? 220 : 70, 4);
+  for (let i = 0; i < W * W; i++) if (white[i] && !big[i]) ink[i] = 1;
+
+  // yumusak kenarli cikti
+  const soft = boxBlur(Float32Array.from(ink), 1);
+  const sm = makeCanvas(W, W), sg = sm.getContext("2d"), img = sg.createImageData(W, W);
+  for (let i = 0; i < W * W; i++) {
+    const v = 255 - soft[i] * 255;
+    img.data[4 * i] = img.data[4 * i + 1] = img.data[4 * i + 2] = v; img.data[4 * i + 3] = 255;
+  }
+  sg.putImageData(img, 0, 0);
+  const out = makeCanvas(OUT, OUT), og = out.getContext("2d", { willReadFrequently: true });
+  og.imageSmoothingQuality = "high";
+  og.drawImage(sm, 0, 0, OUT, OUT);
+  const od = og.getImageData(0, 0, OUT, OUT);
+  for (let i = 0; i < od.data.length; i += 4) {
+    const v = Math.max(0, Math.min(255, (od.data[i] - 70) * 255 / 130));
+    od.data[i] = od.data[i + 1] = od.data[i + 2] = v;
+  }
+  og.putImageData(od, 0, 0);
+
+  let list = null;
+  if (removed) {
+    let n = 0;
+    for (let i = 0; i < W * W; i++) n += removed[i];
+    list = new Uint32Array(n);
+    for (let i = 0, k = 0; i < W * W; i++) if (removed[i]) list[k++] = i;
+  }
+  return { base: out, original: canvas, fit, trim, kind, bgWarn, removed: list };
+}
+
+function drawEdit(g, fit, e) {
+  if (e.type === "box") {
+    const [x0, y0] = fromSource(fit, e.u0, e.v0), [x1, y1] = fromSource(fit, e.u1, e.v1);
+    g.fillStyle = "#fff"; g.fillRect(Math.min(x0, x1), Math.min(y0, y1), Math.abs(x1 - x0), Math.abs(y1 - y0));
+  } else if (e.type === "erase" || e.type === "pen") {
+    g.strokeStyle = e.type === "pen" ? "#000" : "#fff";
+    g.lineWidth = e.type === "pen" ? 9 : 46; g.lineCap = "round"; g.lineJoin = "round";
+    g.beginPath();
+    e.pts.forEach(([u, v], i) => { const [x, y] = fromSource(fit, u, v); i ? g.lineTo(x, y) : g.moveTo(x, y); });
+    if (e.pts.length === 1) { const [x, y] = fromSource(fit, ...e.pts[0]); g.lineTo(x + 0.1, y); }
+    g.stroke();
+  }
+}
+function applyEdits(base, fit, edits) {
+  const c = makeCanvas(OUT, OUT), g = c.getContext("2d", { willReadFrequently: true });
+  g.drawImage(base, 0, 0);
+  for (const e of edits) drawEdit(g, fit, e);
+  return c;
+}
+
+/* Uygulama kurali: parlaklik >= 170 olan 4-komsu baglantili alanlar; boya icin 2 piksel genisletilir. */
+function analyze(canvas, bgWarn, needFill) {
+  const d = canvas.getContext("2d").getImageData(0, 0, OUT, OUT).data;
+  const white = new Uint8Array(OUT * OUT);
+  for (let i = 0; i < OUT * OUT; i++) white[i] = d[4 * i + 1] >= 170 ? 1 : 0;
+  const { lab, comps } = label(white, OUT, OUT, 4);
+  let regions = 0, outer = 0, dark = 0;
+  for (let c = 1; c < comps.length; c++) if (comps[c].area >= 250) regions++;
+  if (lab[0]) outer = comps[lab[0]].area / (OUT * OUT);
+  for (let i = 0; i < OUT * OUT; i++) dark += 1 - white[i];
+  let warn = "";
+  if (bgWarn) warn = "Arka plan figürden ayrılamadı; 🪄 ile dokun ya da hassasiyeti azalt.";
+  else if (dark < OUT * OUT * 0.002) warn = "Sayfa neredeyse boş kaldı; türü ya da kesme ayarını değiştir.";
+  else if (regions < 3 || outer > 0.93) warn = "Kapalı alan çok az: çizgiler açık olabilir. Kova ile dene, gerekirse ✏️ ile kapat.";
+  else if (regions > 500) warn = "Çok fazla küçük parça: “Ayrıntı: Az” seç.";
+  else if (dark > OUT * OUT * 0.35) warn = "Sayfada çok siyah alan var; “Renkli” türünü ya da “Ayrıntı: Az” dene.";
+  if (!needFill) return { regions, warn };
+  let fill = lab.slice();
+  for (let it = 0; it < 2; it++) {
+    const next = fill.slice();
+    for (let y = 0; y < OUT; y++) for (let x = 0; x < OUT; x++) {
+      const i = y * OUT + x;
+      if (fill[i]) continue;
+      let l = 0;
+      if (x > 0) l = fill[i - 1];
+      if (!l && x < OUT - 1) l = fill[i + 1];
+      if (!l && y > 0) l = fill[i - OUT];
+      if (!l && y < OUT - 1) l = fill[i + OUT];
+      if (l) next[i] = l;
+    }
+    fill = next;
+  }
+  return { regions, warn, labels: lab, fill };
+}
+
+async function loadBitmap(file) {
+  let bmp = await createImageBitmap(file, { imageOrientation: "from-image" });
+  const big = Math.max(bmp.width, bmp.height);
+  if (big > 2200) {
+    const k = 2200 / big;
+    const small = await createImageBitmap(bmp, { resizeWidth: Math.round(bmp.width * k), resizeHeight: Math.round(bmp.height * k), resizeQuality: "high" });
+    bmp.close();
+    bmp = small;
+  }
+  return bmp;
+}
+function thumbBlob(canvas) {
+  const t = makeCanvas(128, 128), g = t.getContext("2d");
+  g.imageSmoothingQuality = "high";
+  g.drawImage(canvas, 0, 0, 128, 128);
+  return t.convertToBlob({ type: "image/jpeg", quality: 0.85 });
+}
+/* Bir resmin bastan sona islenmesi (arka planda, birkac resim ayni anda calisir). */
+async function runJob(file, set, edits) {
+  const bmp = await loadBitmap(file);
+  const r = convert(bmp, set, edits);
+  bmp.close();
+  const drawn = edits.some(e => e.type !== "wand");
+  const result = drawn ? applyEdits(r.base, r.fit, edits) : r.base;
+  const a = analyze(result, r.bgWarn, false);
+  const base = await r.base.convertToBlob({ type: "image/png" });
+  const png = drawn ? await result.convertToBlob({ type: "image/png" }) : base;
+  return { base, png, thumb: await thumbBlob(result), fit: r.fit, trim: r.trim, kind: r.kind, bgWarn: r.bgWarn, removed: r.removed, warn: a.warn, regions: a.regions };
+}
+</script>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const items = [], checked = new Set();
+let cur = null, tool = "fill", showOrig = false, view = null, viewToken = 0, nextId = 1;
+
+/* =============================== arka planda toplu isleme =============================== */
+const queue = [];
+let workers = [], batchTotal = 0, batchDone = 0, batchStart = 0;
+const poolSize = Math.max(1, Math.min(6, (navigator.hardwareConcurrency || 4) - 1, (navigator.deviceMemory || 8) <= 4 ? 2 : 6));
+
+function startWorkers() {
+  const main = "self.onmessage = async e => { const { key, file, set, edits } = e.data;"
+    + "try { const out = await runJob(file, set, edits); self.postMessage({ key, out }, out.removed ? [out.removed.buffer] : []); }"
+    + "catch (err) { self.postMessage({ key, error: String(err) }); } };";
+  const url = URL.createObjectURL(new Blob([$("engine").textContent, "\n", main], { type: "text/javascript" }));
+  try {
+    for (let i = 0; i < poolSize; i++) {
+      const w = { worker: new Worker(url), job: null };
+      w.worker.onmessage = e => finishJob(w, e.data);
+      w.worker.onerror = e => { e.preventDefault(); const job = w.job; dropWorker(w); if (job) { queue.unshift(job.item); job.item.queued = true; pump(); } };
+      workers.push(w);
+    }
+  } catch (e) { workers = []; }
+}
+function dropWorker(w) { w.worker.terminate(); workers = workers.filter(x => x !== w); }
+
+function enqueue(item, first) {
+  item.version++;
+  item.status = "wait";
+  if (!item.queued) {
+    item.queued = true;
+    if (!batchTotal) batchStart = performance.now();
+    batchTotal++;
+    first ? queue.unshift(item) : queue.push(item);
+  }
+  updateItem(item);
+  pump();
+}
+let localBusy = false;
+function pump() {
+  updateProgress();
+  if (!workers.length) { pumpLocal(); return; }
+  for (const w of workers) {
+    if (w.job || !queue.length) continue;
+    const item = queue.shift();
+    item.queued = false; item.status = "work";
+    w.job = { item, version: item.version };
+    updateItem(item);
+    w.worker.postMessage({ key: item.id, file: item.file, set: item.set, edits: item.edits });
+  }
+}
+/* Arka plan isleyicisi acilamayan tarayicida resimler sirayla islenir. */
+async function pumpLocal() {
+  if (localBusy) return;
+  localBusy = true;
+  while (queue.length && !workers.length) {
+    const item = queue.shift(), version = item.version;
+    item.queued = false; item.status = "work";
+    updateItem(item);
+    await new Promise(r => setTimeout(r, 20));
+    try { settle(item, version, await runJob(item.file, item.set, item.edits)); }
+    catch (e) { settle(item, version, null); }
+  }
+  localBusy = false;
+}
+function finishJob(w, msg) {
+  const job = w.job;
+  w.job = null;
+  if (job) settle(job.item, job.version, msg.out || null);
+  pump();
+}
+function settle(item, version, out) {
+  batchDone++;
+  if (item.version === version && !item.gone) {
+    if (out) {
+      Object.assign(item, { base: out.base, png: out.png, fit: out.fit, trim: out.trim, kind: out.kind, bgWarn: out.bgWarn, removed: out.removed, warn: out.warn, regions: out.regions, status: "ok" });
+      setThumb(item, out.thumb);
+    } else { item.status = "err"; item.warn = "Bu dosya açılamadı."; item.png = null; }
+    updateItem(item);
+    if (item === cur) showCurrent();
+  }
+  updateProgress();
+}
+function updateProgress() {
+  const busy = queue.length + workers.filter(w => w.job).length + (localBusy ? 1 : 0);
+  const ready = items.filter(i => i.status === "ok").length, pending = items.filter(i => i.status === "wait" || i.status === "work").length;
+  const warns = items.filter(i => i.status !== "wait" && i.status !== "work" && i.warn).length;
+  $("progress").hidden = !items.length;
+  if (pending) {
+    const pct = batchTotal ? Math.min(100, batchDone / batchTotal * 100) : 0;
+    const per = batchDone ? (performance.now() - batchStart) / batchDone : 0;
+    $("bar").firstElementChild.style.width = pct + "%";
+    $("progText").textContent = "Temizleniyor… " + ready + " / " + items.length + " hazır" + (per ? " · yaklaşık " + Math.ceil(per * pending / 1000) + " sn kaldı" : "");
+  } else {
+    if (!busy) { batchTotal = 0; batchDone = 0; }
+    $("bar").firstElementChild.style.width = "100%";
+    $("progText").textContent = "✓ " + ready + " resim hazır" + (warns ? " · " + warns + " tanesine göz at (⚠)" : "");
+  }
+  $("dlAll").disabled = !ready || pending > 0;
+  $("dlAll").textContent = pending ? "⏳ " + ready + " / " + items.length : "📦 Hepsini indir (" + ready + ")";
+}
+
+/* =============================== liste ve gruplar =============================== */
+const defaults = () => ({ paint: "kova", kind: "auto", trim: true, bg: true, tol: 22, text: true, top: 0, bot: 0, detail: 1, thick: 0 });
+let lastSettings = defaults();
+const nodes = new Map();
+
+function setThumb(item, blob) {
+  if (item.thumbUrl) URL.revokeObjectURL(item.thumbUrl);
+  item.thumbUrl = URL.createObjectURL(blob);
+}
+function groupNames() { return [...new Set(items.map(i => i.group))].sort((a, b) => a.localeCompare(b, "tr")); }
+
+function updateItem(item) {
+  const n = nodes.get(item.id);
+  if (!n) return;
+  if (item.thumbUrl && n.img.src !== item.thumbUrl) n.img.src = item.thumbUrl;
+  n.title.textContent = item.name;
+  const busy = item.status === "wait" || item.status === "work";
+  n.state.className = "s " + (busy ? "" : item.warn ? "warn" : "ok");
+  n.state.textContent = item.status === "wait" ? "sırada…" : item.status === "work" ? "temizleniyor…" : item.warn ? "⚠ kontrol et" : "✓ hazır";
+  n.row.classList.toggle("sel", item === cur);
+  n.row.hidden = $("onlyWarn").checked && !item.warn;
+}
+
+function renderList() {
+  const list = $("list"), keep = list.scrollTop;
+  list.textContent = "";
+  nodes.clear();
+  const names = groupNames(), showHeads = names.length > 1 || (names.length === 1 && names[0] !== "");
+  for (const name of names) {
+    const members = items.filter(i => i.group === name);
+    if (showHeads) {
+      const head = document.createElement("div"); head.className = "group";
+      const box = document.createElement("input"); box.type = "checkbox";
+      box.checked = members.every(i => checked.has(i.id));
+      box.onchange = () => { members.forEach(i => box.checked ? checked.add(i.id) : checked.delete(i.id)); renderList(); };
+      const title = document.createElement("span"); title.textContent = "📁 " + (name || "Grupsuz") + " (" + members.length + ")";
+      const edit = document.createElement("button"); edit.textContent = "✏️"; edit.title = "Grubun adını değiştir";
+      edit.onclick = () => {
+        const v = prompt("Grubun yeni adı:", name);
+        if (v !== null) { members.forEach(i => i.group = v.trim().slice(0, 30)); renderList(); syncControls(); }
+      };
+      head.append(box, title, edit);
+      list.appendChild(head);
+    }
+    for (const item of members) {
+      const row = document.createElement("div"); row.className = "item";
+      const box = document.createElement("input"); box.type = "checkbox"; box.checked = checked.has(item.id);
+      box.onclick = ev => ev.stopPropagation();
+      box.onchange = () => { box.checked ? checked.add(item.id) : checked.delete(item.id); updateMoveBar(); };
+      const img = document.createElement("img"); img.alt = "";
+      const t = document.createElement("div"); t.className = "t";
+      const title = document.createElement("span"); const state = document.createElement("span");
+      t.append(title, state);
+      row.append(box, img, t);
+      row.onclick = () => select(item);
+      nodes.set(item.id, { row, img, title, state });
+      list.appendChild(row);
+      updateItem(item);
+    }
+  }
+  list.scrollTop = keep;
+  const dl = $("groups"); dl.textContent = "";
+  for (const n of names) if (n) { const o = document.createElement("option"); o.value = n; dl.appendChild(o); }
+  $("dlOne").disabled = !cur || cur.status !== "ok";
+  $("applyAll").disabled = items.length < 2;
+  updateMoveBar();
+}
+function updateMoveBar() {
+  $("moveBar").hidden = !checked.size;
+  $("moveCount").textContent = checked.size + " resim işaretli";
+}
+$("onlyWarn").onchange = () => items.forEach(updateItem);
+$("moveBtn").onclick = () => {
+  const name = $("moveTo").value.trim().slice(0, 30);
+  items.forEach(i => { if (checked.has(i.id)) i.group = name; });
+  checked.clear(); $("moveTo").value = "";
+  renderList(); syncControls();
+};
+$("removeBtn").onclick = () => {
+  for (let k = items.length - 1; k >= 0; k--) if (checked.has(items[k].id)) {
+    const it = items[k];
+    it.gone = true;
+    const q = queue.indexOf(it);
+    if (q >= 0) { queue.splice(q, 1); batchTotal--; }
+    if (it.thumbUrl) URL.revokeObjectURL(it.thumbUrl);
+    items.splice(k, 1);
+  }
+  checked.clear();
+  if (cur && cur.gone) cur = items[0] || null;
+  renderList(); updateProgress(); showCurrent();
+};
+
+/* =============================== secili resim =============================== */
+const page = $("page").getContext("2d"), paint = $("paint").getContext("2d", { willReadFrequently: true }), over = $("over").getContext("2d");
+
+function syncControls() {
+  const s = cur ? cur.set : lastSettings;
+  for (const id of ["paintMode", "kind", "detail"]) {
+    const key = id === "paintMode" ? "paint" : id;
+    [...$(id).children].forEach(b => b.classList.toggle("on", String(s[key]) === b.dataset.v));
+  }
+  $("bg").checked = s.bg; $("text").checked = s.text; $("trim").checked = s.trim; $("tol").value = s.tol;
+  $("top").value = s.top; $("bot").value = s.bot; $("topV").textContent = s.top; $("botV").textContent = s.bot;
+  $("thick").value = s.thick;
+  if (document.activeElement !== $("name")) $("name").value = cur ? cur.name : "";
+  if (document.activeElement !== $("group")) $("group").value = cur ? cur.group : "";
+  $("modeHint").textContent = s.paint === "firca"
+    ? "Daha kalın çizgi, daha büyük alanlar: fırça taşmadan rahat boyar."
+    : "İnce ayrıntılar korunur, açık çizgiler kapatılır: kova rengi sızdırmaz.";
+  $("undo").disabled = !cur || !cur.edits.length;
+  $("dlOne").disabled = !cur || cur.status !== "ok";
+}
+
+function clearStage() { page.clearRect(0, 0, OUT, OUT); paint.clearRect(0, 0, OUT, OUT); over.clearRect(0, 0, OUT, OUT); }
+
+/* Secili resmin gorunumunu hazirlar (kova denemesi icin alan haritasi dahil). */
+async function showCurrent() {
+  const token = ++viewToken, item = cur;
+  view = null;
+  syncControls();
+  if (!item) { clearStage(); $("busy").hidden = true; $("info").textContent = "Başlamak için soldan resim ya da klasör seç."; return; }
+  if (item.status !== "ok") {
+    clearStage();
+    $("busy").hidden = item.status === "err";
+    $("info").textContent = item.status === "err" ? item.warn : "";
+    return;
+  }
+  const base = await createImageBitmap(item.base);
+  if (token !== viewToken) return;
+  const result = applyEdits(base, item.fit, item.edits);
+  const a = analyze(result, item.bgWarn, true);
+  view = { item, base, result, labels: a.labels, fill: a.fill, original: null };
+  item.warn = a.warn; item.regions = a.regions;
+  $("busy").hidden = true;
+  clearStage();
+  draw();
+  updateItem(item);
+}
+function draw() {
+  if (!view) return;
+  const it = view.item;
+  page.clearRect(0, 0, OUT, OUT); over.clearRect(0, 0, OUT, OUT);
+  if (showOrig && view.original) page.drawImage(view.original, 0, 0, OUT, OUT);
+  else {
+    page.drawImage(view.result, 0, 0);
+    if (it.removed && it.removed.length) {
+      const m = makeCanvas(W, W), g = m.getContext("2d"), d = g.createImageData(W, W);
+      for (const i of it.removed) { d.data[4 * i] = 230; d.data[4 * i + 1] = 40; d.data[4 * i + 2] = 60; d.data[4 * i + 3] = 130; }
+      g.putImageData(d, 0, 0);
+      over.drawImage(m, 0, 0, OUT, OUT);
+    }
+  }
+  const info = $("info");
+  info.textContent = "";
+  const line = document.createElement("span");
+  line.className = it.warn ? "warn" : "ok";
+  const done = [];
+  if (it.trim.top) done.push("üst bant kesildi");
+  if (it.trim.bottom) done.push("alt bant kesildi");
+  if (it.trim.frame) done.push("çerçeve atıldı");
+  if (it.removed && it.removed.length) done.push("yazı/logo silindi");
+  line.textContent = (it.warn ? "⚠ " + it.warn : "✓ Hazır: " + it.regions + " boyanabilir alan") + (done.length ? " · " + done.join(", ") : "");
+  info.appendChild(line);
+}
+function select(item) {
+  const old = cur;
+  cur = item; showOrig = false; $("showOrig").classList.remove("on");
+  if (old) updateItem(old);
+  if (item) {
+    updateItem(item);
+    const q = queue.indexOf(item);
+    if (q > 0) { queue.splice(q, 1); queue.unshift(item); }
+  }
+  showCurrent();
+}
+
+/* Elle duzeltmeden sonra sayfayi yeniden olusturup kaydeder. */
+function commitEdits() {
+  if (!view) return;
+  const item = view.item;
+  view.result = applyEdits(view.base, item.fit, item.edits);
+  const a = analyze(view.result, item.bgWarn, true);
+  view.labels = a.labels; view.fill = a.fill; item.warn = a.warn; item.regions = a.regions;
+  const result = view.result, version = item.version;
+  item.saving = (async () => {
+    const png = await result.convertToBlob({ type: "image/png" }), thumb = await thumbBlob(result);
+    if (item.version !== version) return;
+    item.png = png; setThumb(item, thumb); updateItem(item);
+  })();
+  paint.clearRect(0, 0, OUT, OUT);
+  draw();
+  syncControls();
+}
+
+/* =============================== dosya ekleme =============================== */
+const IMAGE = /\.(png|jpe?g|webp|gif|bmp)$/i;
+const capital = s => s ? s[0].toLocaleUpperCase("tr") + s.slice(1) : s;
+function prettyName(file, n) {
+  const stem = file.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").replace(/^\s*\d{1,3}\s+/, "").replace(/\s*boyama sayfas[ıi](\s*\d+)?\s*$/i, "").trim();
+  if (/\d{4,}|^(img|image|screenshot|whatsapp|photo|indir|download|ekran)/i.test(stem) || !/[A-Za-zÇĞİÖŞÜçğıöşü]{3}/.test(stem)) return "Resmim " + n;
+  return capital(stem).slice(0, 40);
+}
+function prettyGroup(folder) {
+  return capital(folder.replace(/[_-]+/g, " ").replace(/\s*boyama (sayfalar[ıi]|sayfas[ıi])\s*$/i, "").trim()).slice(0, 30);
+}
+function addFiles(entries) {
+  const chosen = $("newGroup").value.trim().slice(0, 30);
+  const added = [];
+  for (const { file, folder } of entries) {
+    if (!(file.type.startsWith("image/") || IMAGE.test(file.name))) continue;
+    const item = {
+      id: nextId++, file, name: prettyName(file.name || "resim", items.length + 1), group: chosen || prettyGroup(folder),
+      set: { ...lastSettings, top: 0, bot: 0 }, edits: [], version: 0, status: "wait", warn: ""
+    };
+    items.push(item);
+    added.push(item);
+  }
+  if (!added.length) { if (entries.length) alert("Seçilenler arasında resim dosyası bulunamadı."); return; }
+  if (!cur) cur = added[0];
+  renderList();
+  added.forEach(i => enqueue(i, false));
+  showCurrent();
+}
+const folderOf = path => { const p = path.split("/"); return p.length > 1 ? p[p.length - 2] : ""; };
+const byPath = (a, b) => a.path.localeCompare(b.path, "tr", { numeric: true });
+async function dropped(dt) {
+  const entries = [...dt.items].map(i => i.webkitGetAsEntry && i.webkitGetAsEntry()).filter(Boolean);
+  if (!entries.length) return [...dt.files].map(file => ({ file, folder: "" }));
+  const out = [];
+  async function walk(entry, folder, path) {
+    if (entry.isFile) out.push({ file: await new Promise((res, rej) => entry.file(res, rej)), folder, path: path + entry.name });
+    else {
+      const reader = entry.createReader();
+      for (;;) {
+        const batch = await new Promise((res, rej) => reader.readEntries(res, rej));
+        if (!batch.length) break;
+        for (const e of batch) await walk(e, entry.name, path + entry.name + "/");
+      }
+    }
+  }
+  for (const e of entries) await walk(e, "", "");
+  return out.sort(byPath);
+}
+$("drop").onclick = () => $("file").click();
+$("folderBtn").onclick = () => $("folder").click();
+$("file").onchange = e => { addFiles([...e.target.files].map(file => ({ file, folder: "" }))); e.target.value = ""; };
+$("folder").onchange = e => {
+  addFiles([...e.target.files].map(file => ({ file, path: file.webkitRelativePath, folder: folderOf(file.webkitRelativePath) })).sort(byPath));
+  e.target.value = "";
+};
+for (const ev of ["dragover", "dragleave", "drop"]) document.addEventListener(ev, e => {
+  e.preventDefault();
+  $("drop").classList.toggle("over", ev === "dragover");
+  if (ev === "drop") dropped(e.dataTransfer).then(addFiles);
+});
+
+/* =============================== ayarlar ve araclar =============================== */
+function change(key, value) {
+  lastSettings = { ...lastSettings, [key]: value, top: 0, bot: 0 };
+  if (!cur) { syncControls(); return; }
+  cur.set = { ...cur.set, [key]: value };
+  enqueue(cur, true);
+  showCurrent();
+}
+for (const [id, key] of [["paintMode", "paint"], ["kind", "kind"], ["detail", "detail"]]) {
+  $(id).onclick = e => { const b = e.target.closest("button"); if (b) change(key, key === "detail" ? +b.dataset.v : b.dataset.v); };
+}
+for (const key of ["bg", "text", "trim"]) $(key).onchange = e => change(key, e.target.checked);
+for (const key of ["tol", "thick", "top", "bot"]) $(key).onchange = e => change(key, +e.target.value);
+$("top").oninput = e => $("topV").textContent = e.target.value;
+$("bot").oninput = e => $("botV").textContent = e.target.value;
+$("name").oninput = e => { if (cur) { cur.name = e.target.value || "Resmim"; updateItem(cur); } };
+$("group").onchange = e => { if (cur) { cur.group = e.target.value.trim().slice(0, 30); renderList(); } };
+$("applyAll").onclick = () => {
+  const s = cur.set;
+  for (const it of items) {
+    if (it === cur) continue;
+    const next = { ...s, top: s.top || it.set.top, bot: s.bot || it.set.bot };
+    if (JSON.stringify(next) === JSON.stringify(it.set)) continue;
+    it.set = next;
+    enqueue(it, false);
+  }
+};
+
+document.querySelectorAll("[data-tool]").forEach(b => b.onclick = () => {
+  tool = b.dataset.tool;
+  document.querySelectorAll("[data-tool]").forEach(x => x.classList.toggle("on", x === b));
+});
+$("clearTry").onclick = () => paint.clearRect(0, 0, OUT, OUT);
+$("undo").onclick = () => {
+  if (!cur || !cur.edits.length || cur.status !== "ok") return;
+  const e = cur.edits.pop();
+  if (e.type === "wand") { enqueue(cur, true); showCurrent(); } else commitEdits();
+};
+$("showOrig").onclick = async () => {
+  showOrig = !showOrig; $("showOrig").classList.toggle("on", showOrig);
+  if (showOrig && view && !view.original) {
+    const v = view, bmp = await loadBitmap(v.item.file);
+    v.original = sourceCanvas(bmp, { ...v.item.set, trim: false, top: 0, bot: 0 }).canvas;
+  }
+  paint.clearRect(0, 0, OUT, OUT);
+  draw();
+};
+
+/* deneme boyasi: uygulamadaki kova ve "disa tasmasin" fircasi ile ayni kural */
+const COLORS = ["#FF6B8B", "#FFC145", "#7EDC8B", "#5BC8FF", "#B79CFF", "#FF9F68"];
+let colorAt = 0, drag = null;
+function regionAt(x, y) {
+  x = Math.round(x); y = Math.round(y);
+  if (x < 0 || y < 0 || x >= OUT || y >= OUT) return 0;
+  if (view.labels[y * OUT + x]) return view.labels[y * OUT + x];
+  let best = 0, bd = 1e9;
+  for (let dy = -7; dy <= 7; dy++) for (let dx = -7; dx <= 7; dx++) {
+    const xx = x + dx, yy = y + dy;
+    if (xx < 0 || yy < 0 || xx >= OUT || yy >= OUT) continue;
+    const l = view.labels[yy * OUT + xx];
+    if (l && dx * dx + dy * dy < bd) { bd = dx * dx + dy * dy; best = l; }
+  }
+  return best;
+}
+const rgbOf = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
+function tryFill(x, y) {
+  const r = regionAt(x, y);
+  if (!r) return;
+  const img = paint.getImageData(0, 0, OUT, OUT), c = rgbOf(COLORS[colorAt++ % COLORS.length]);
+  for (let i = 0; i < OUT * OUT; i++) if (view.fill[i] === r) { img.data[4 * i] = c[0]; img.data[4 * i + 1] = c[1]; img.data[4 * i + 2] = c[2]; img.data[4 * i + 3] = 255; }
+  paint.putImageData(img, 0, 0);
+}
+function tryBrush(x0, y0, x1, y1) {
+  const R = 22, c = rgbOf(drag.color);
+  const bx = Math.max(0, Math.floor(Math.min(x0, x1) - R)), by = Math.max(0, Math.floor(Math.min(y0, y1) - R));
+  const bw = Math.min(OUT, Math.ceil(Math.max(x0, x1) + R)) - bx, bh = Math.min(OUT, Math.ceil(Math.max(y0, y1) + R)) - by;
+  if (bw <= 0 || bh <= 0) return;
+  const img = paint.getImageData(bx, by, bw, bh), dx = x1 - x0, dy = y1 - y0, len = dx * dx + dy * dy || 1;
+  for (let y = 0; y < bh; y++) for (let x = 0; x < bw; x++) {
+    const px = bx + x, py = by + y;
+    const t = Math.max(0, Math.min(1, ((px - x0) * dx + (py - y0) * dy) / len));
+    if (Math.hypot(px - x0 - t * dx, py - y0 - t * dy) > R) continue;
+    if (view.fill[py * OUT + px] !== drag.region) continue;
+    const i = 4 * (y * bw + x);
+    img.data[i] = c[0]; img.data[i + 1] = c[1]; img.data[i + 2] = c[2]; img.data[i + 3] = 255;
+  }
+  paint.putImageData(img, bx, by);
+}
+
+const stage = $("over");
+const pos = e => { const r = stage.getBoundingClientRect(); return [(e.clientX - r.left) * OUT / r.width, (e.clientY - r.top) * OUT / r.height]; };
+stage.onpointerdown = e => {
+  if (!view || showOrig) return;
+  stage.setPointerCapture(e.pointerId);
+  const [x, y] = pos(e), item = view.item;
+  if (tool === "fill") tryFill(x, y);
+  else if (tool === "brush") { drag = { x, y, region: regionAt(x, y), color: COLORS[colorAt++ % COLORS.length] }; if (drag.region) tryBrush(x, y, x, y); }
+  else if (tool === "wand") {
+    const [u, v] = toSource(item.fit, x, y);
+    item.edits.push({ type: "wand", u, v }); enqueue(item, true); showCurrent();
+  } else if (tool === "box") drag = { x, y, x2: x, y2: y };
+  else drag = { edit: { type: tool, pts: [toSource(item.fit, x, y)] }, x, y };
+};
+stage.onpointermove = e => {
+  if (!drag || !view) return;
+  const [x, y] = pos(e);
+  if (tool === "brush") { if (drag.region) tryBrush(drag.x, drag.y, x, y); drag.x = x; drag.y = y; }
+  else if (tool === "box") {
+    drag.x2 = x; drag.y2 = y;
+    draw(); over.strokeStyle = "#E02850"; over.lineWidth = 5; over.strokeRect(drag.x, drag.y, x - drag.x, y - drag.y);
+  } else if (drag.edit) {
+    drag.edit.pts.push(toSource(view.item.fit, x, y));
+    drawEdit(page, view.item.fit, { type: drag.edit.type, pts: drag.edit.pts.slice(-2) });
+  }
+};
+stage.onpointerup = stage.onpointercancel = () => {
+  const d = drag;
+  drag = null;
+  if (!d || !view) return;
+  if (tool === "box") {
+    if (Math.abs(d.x2 - d.x) > 8 && Math.abs(d.y2 - d.y) > 8) {
+      const [u0, v0] = toSource(view.item.fit, d.x, d.y), [u1, v1] = toSource(view.item.fit, d.x2, d.y2);
+      view.item.edits.push({ type: "box", u0, v0, u1, v1 });
+      commitEdits();
+    } else draw();
+  } else if (d.edit) {
+    view.item.edits.push(d.edit);
+    commitEdits();
+  }
+};
+
+/* =============================== PNG ve ZIP =============================== */
+const crcTable = Array.from({ length: 256 }, (_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xEDB88320 ^ (n >>> 1) : n >>> 1; return n >>> 0; });
+function crc32(bytes) {
+  let c = 0xFFFFFFFF;
+  for (let i = 0; i < bytes.length; i++) c = crcTable[(c ^ bytes[i]) & 255] ^ (c >>> 8);
+  return (c ^ 0xFFFFFFFF) >>> 0;
+}
+const enc = new TextEncoder();
+
+/* PNG'ye "hazir sayfa" isareti ekler; uygulama bu isareti gorunce resmi yeniden islemez. */
+async function pageBytes(item) {
+  if (item.saving) await item.saving;
+  const png = new Uint8Array(await item.png.arrayBuffer());
+  const data = enc.encode("renklidunyam\u0000" + "1");
+  const chunk = new Uint8Array(12 + data.length), v = new DataView(chunk.buffer);
+  v.setUint32(0, data.length);
+  chunk.set(enc.encode("tEXt"), 4); chunk.set(data, 8);
+  v.setUint32(8 + data.length, crc32(chunk.subarray(4, 8 + data.length)));
+  const at = 33;                                   // imza (8) + IHDR (25)
+  const out = new Uint8Array(png.length + chunk.length);
+  out.set(png.subarray(0, at)); out.set(chunk, at); out.set(png.subarray(at), at + chunk.length);
+  return out;
+}
+
+function zip(files) {
+  const parts = [], central = [];
+  let offset = 0;
+  const u16 = v => [v & 255, (v >> 8) & 255], u32 = v => [v & 255, (v >>> 8) & 255, (v >>> 16) & 255, (v >>> 24) & 255];
+  for (const f of files) {
+    const name = enc.encode(f.name), crc = crc32(f.data), size = f.data.length;
+    const common = [...u16(20), ...u16(0x800), ...u16(0), ...u16(0), ...u16(0x5821), ...u32(crc), ...u32(size), ...u32(size), ...u16(name.length), ...u16(0)];
+    const local = new Uint8Array([...u32(0x04034b50), ...common]);
+    parts.push(local, name, f.data);
+    central.push(new Uint8Array([...u32(0x02014b50), ...u16(20), ...common, ...u16(0), ...u16(0), ...u16(0), ...u32(0), ...u32(offset)]), name);
+    offset += local.length + name.length + size;
+  }
+  const csize = central.reduce((a, b) => a + b.length, 0);
+  const end = new Uint8Array([...u32(0x06054b50), ...u16(0), ...u16(0), ...u16(files.length), ...u16(files.length), ...u32(csize), ...u32(offset), ...u16(0)]);
+  return new Blob([...parts, ...central, end], { type: "application/zip" });
+}
+
+function save(blob, name) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+}
+const fileSafe = s => (s.replace(/[\\/:*?"<>|]+/g, " ").trim() || "resim").slice(0, 40);
+
+/* Uygulama bir paketten en cok 500 resim alir; fazlasi birden cok pakete bolunur. */
+const PER_PACK = 400;
+async function buildPackages() {
+  const ready = groupNames().flatMap(g => items.filter(i => i.group === g && i.status === "ok"));
+  const packs = [];
+  for (let from = 0; from < ready.length; from += PER_PACK) {
+    const files = [], list = [];
+    const part = ready.slice(from, from + PER_PACK);
+    for (let i = 0; i < part.length; i++) {
+      const name = String(i + 1).padStart(3, "0") + ".png";
+      files.push({ name, data: await pageBytes(part[i]) });
+      list.push({ dosya: name, ad: part[i].name, grup: part[i].group });
+    }
+    files.unshift({ name: "paket.json", data: enc.encode(JSON.stringify({ format: "renklidunyam-resim", surum: 1, resimler: list })) });
+    packs.push(zip(files));
+  }
+  return packs;
+}
+$("dlOne").onclick = async () => {
+  if (!cur || cur.status !== "ok") return;
+  save(new Blob([await pageBytes(cur)], { type: "image/png" }), fileSafe(cur.name) + ".png");
+};
+$("dlAll").onclick = async () => {
+  $("dlAll").disabled = true;
+  const packs = await buildPackages();
+  const d = new Date(), stamp = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+  packs.forEach((blob, i) => setTimeout(() => save(blob, "renkli-dunyam-resimler-" + stamp + (packs.length > 1 ? "-" + (i + 1) : "") + ".zip"), i * 800));
+  updateProgress();
+};
+
+startWorkers();
+syncControls();
+</script>
+</body>
+</html>
